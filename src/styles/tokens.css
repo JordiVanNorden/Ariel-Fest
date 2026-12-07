@@ -1,0 +1,21 @@
+:root {
+  --color-background: #31051d;
+  --color-dark: #15040e;
+  --color-cream: #f9e6b0;
+  --color-pink: #ff0875;
+  --color-orange: #ff5408;
+  --color-lime: #d0e900;
+
+  --font-display: Impact, "Arial Black", sans-serif;
+  --font-body: Arial, Helvetica, sans-serif;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+
+  --content-width: 680px;
+  --transition: 200ms ease;
+}
