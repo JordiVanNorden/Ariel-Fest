@@ -1,4 +1,9 @@
 /* Foundation */
+.app, .app *, .app *::before, .app *::after, .transitionBall, .transitionBall * { box-sizing: border-box; }
+.app button, .app a { -webkit-tap-highlight-color: transparent; }
+.app button:focus-visible, .app a:focus-visible { outline: 3px solid var(--color-cream); outline-offset: 4px; }
+.app button:disabled { cursor: not-allowed; opacity: 0.65; }
+.app [id] { scroll-margin-top: 24px; }
 .app {
   overflow-x: clip;
   background: var(--color-background);
@@ -19,7 +24,23 @@
   color: var(--color-lime);
   margin-bottom: 18px;
 }
-/* Opening / shared mirror ball */
+/* Shared mirror ball: same visual proportions in all three positions. */
+.openingDiscoBall, .discoBall, .transitionBall {
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(circle at 36% 28%, #efe6d2 0%, #cdbfae 12%, #8e7a86 40%, #3f2637 68%, #1a0e18 100%);
+  box-shadow: 0 0 22px #ff08752e;
+}
+.transitionShield {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  touch-action: none;
+  overscroll-behavior: none;
+  cursor: progress;
+}
+/* Opening */
 .opening {
   position: fixed;
   inset: 0;
@@ -29,14 +50,15 @@
   flex-direction: column;
   align-items: center;
   min-height: 100svh;
-  overflow: hidden;
-  padding: 64px 24px 54px;
+  padding: max(52px, env(safe-area-inset-top)) clamp(16px, 5vw, 24px) max(24px, env(safe-area-inset-bottom));
   background: radial-gradient(circle at 50% 10%, rgba(255, 8, 117, 0.10), transparent 28%), radial-gradient(circle at 50% 22%, rgba(255, 84, 8, 0.08), transparent 34%), radial-gradient(circle at 50% 36%, rgba(208, 233, 0, 0.045), transparent 30%), linear-gradient(180deg, #090106 0%, #16040f 50%, #090106 100%);
   color: var(--color-cream);
   text-align: center;
   overflow-y: auto;
   overflow-x: hidden;
   justify-content: safe center;
+  overscroll-behavior: contain;
+  gap: 0;
 }
 .openingContent {
   position: relative;
@@ -49,16 +71,10 @@
 }
 .transitionBall {
   position: fixed;
-  isolation: isolate;
   pointer-events: none;
-  z-index: 9999;
-  transform-origin: center center;
-  will-change: transform, width, height, top, left;
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(circle at 36% 28%, #efe6d2 0%, #cdbfae 12%, #8e7a86 40%, #3f2637 68%, #1a0e18 100%);
-  border: 1px solid #f9e6b035;
-  box-shadow: 0 0 34px #ff087538, inset -26px -28px 38px #080104b8;
+  z-index: 10001;
+  transform-origin: center;
+  will-change: transform;
 }
 .openingBackdropGlow {
   position: absolute;
@@ -119,7 +135,7 @@
 .openingStage {
   position: relative;
   width: min(100%, 470px);
-  height: clamp(210px, 34svh, 320px);
+  height: clamp(150px, 29svh, 300px);
   flex-shrink: 0;
   overflow: visible;
   perspective: 1000px;
@@ -175,22 +191,15 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: clamp(138px, 40vw, 210px);
+  width: clamp(128px, 39vw, 210px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(circle at 36% 28%, #efe6d2 0%, #cdbfae 12%, #8e7a86 40%, #3f2637 68%, #1a0e18 100%);
-  border: 1px solid rgba(249, 230, 176, 0.14);
-  box-shadow: 0 0 34px rgba(255, 8, 117, 0.22), 0 0 58px rgba(255, 84, 8, 0.10), inset -26px -28px 38px rgba(8, 1, 4, 0.72), inset 14px 16px 22px rgba(255, 255, 255, 0.07);
-  animation: discoFloat 6s ease-in-out infinite;
 }
 .ballShadow {
   position: absolute;
   inset: 52% 18% -18% 18%;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(0, 0, 0, 0.42), transparent 70%);
-  filter: blur(16px);
   z-index: 0;
 }
 .ballAura {
@@ -218,11 +227,8 @@
   position: absolute;
   inset: -8%;
   z-index: 2;
-  background-image: repeating-linear-gradient( 90deg, rgba(255, 255, 255, 0.18) 0px, rgba(255, 255, 255, 0.10) 7px, rgba(18, 6, 12, 0.78) 8px, rgba(18, 6, 12, 0.78) 9px ), repeating-linear-gradient( 0deg, rgba(255, 255, 255, 0.05) 0px, rgba(255, 255, 255, 0.05) 7px, rgba(18, 6, 12, 0.78) 8px, rgba(18, 6, 12, 0.78) 9px );
-  background-size: 28px 28px;
+  background-image: repeating-linear-gradient(90deg, #ffffff24 0% 3.6%, #1a0b17cc 3.6% 4.2%), repeating-linear-gradient(0deg, transparent 0% 3.6%, #1a0b17aa 3.6% 4.2%);
   transform: rotate(-10deg);
-  mix-blend-mode: screen;
-  animation: mirrorMovement 11s linear infinite;
 }
 .mirrorReflection {
   position: absolute;
@@ -237,10 +243,7 @@
   z-index: 4;
   border-radius: inherit;
   pointer-events: none;
-  background: conic-gradient( from 0deg at 50% 50%, transparent 0deg 25deg, rgba(255, 255, 255, 0.08) 30deg, transparent 40deg 140deg, rgba(255, 255, 255, 0.06) 145deg, transparent 165deg 360deg );
-  mix-blend-mode: screen;
-  animation: specularRotate 8s linear infinite;
-  opacity: 0.85;
+  background: conic-gradient(from 0deg at 50% 50%, transparent 0deg 25deg, #ffffff14 30deg, transparent 40deg 140deg, #ffffff0f 145deg, transparent 165deg 360deg);
 }
 .mirrorSparkles {
   position: absolute;
@@ -250,12 +253,10 @@
 }
 .mirrorSparkles span {
   position: absolute;
-  width: 12px;
+  width: 8%;
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.12) 55%, transparent 70%);
-  filter: blur(0.4px);
-  animation: sparkleBlink 2.8s ease-in-out infinite;
+  background: radial-gradient(circle, #fff 0%, #fff9debb 12%, transparent 65%);
+  opacity: 0.85;
 }
 .mirrorSparkles span:nth-child(1) {
   top: 18%;
@@ -264,17 +265,14 @@
 .mirrorSparkles span:nth-child(2) {
   top: 32%;
   right: 24%;
-  animation-delay: 0.8s;
 }
 .mirrorSparkles span:nth-child(3) {
   bottom: 28%;
   left: 26%;
-  animation-delay: 1.6s;
 }
 .mirrorSparkles span:nth-child(4) {
   bottom: 18%;
   right: 36%;
-  animation-delay: 2.2s;
 }
 .stageOrbit {
   position: absolute;
@@ -390,9 +388,7 @@
   background: linear-gradient(120deg, transparent 0%, rgba(255, 255, 255, 0.25) 45%, transparent 70%);
   transform: translateX(-130%);
   animation: buttonShine 4.5s ease infinite;
-}
-.enterButton:hover {
-  filter: brightness(1.03);
+  pointer-events: none;
 }
 .enterButton:active {
   transform: translate(3px, 3px) rotate(-2deg);
@@ -446,7 +442,7 @@
 .silentEntry {
   background: transparent;
   border: 0;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 10px;
   color: rgba(249, 230, 176, 0.66);
   font-size: 13px;
@@ -454,17 +450,18 @@
   text-underline-offset: 4px;
 }
 .openingFooter {
-  position: absolute;
-  bottom: 26px;
-  left: 26px;
-  right: 26px;
+  position: relative;
+  width: min(100%, 560px);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  color: rgba(249, 230, 176, 0.44);
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 22px;
+  color: #f9e6b080;
   font-size: 9px;
   font-weight: 800;
-  letter-spacing: 1.6px;
+  letter-spacing: 1.4px;
   text-transform: uppercase;
 }
 /* Hero / audio */
@@ -478,7 +475,8 @@
   overflow: hidden;
   background: radial-gradient( ellipse at 50% 25%, #710c42, transparent 65% ), var(--color-background);
   min-height: 100svh;
-  padding: clamp(115px, 19svh, 180px) 24px 85px;
+  padding: clamp(112px, 17svh, 160px) clamp(18px, 5vw, 24px) 30px;
+  gap: 20px;
 }
 .hero::after {
   content: "";
@@ -540,11 +538,11 @@
 }
 .heroTitle h1 span {
   display: block;
-  font-size: clamp(54px, 15vw, 115px);
+  font-size: clamp(44px, min(14vw, 10svh), 105px);
 }
 .heroTitle h1 strong {
   display: block;
-  font-size: clamp(110px, 28vw, 210px);
+  font-size: clamp(82px, min(27vw, 19svh), 190px);
 }
 .heroTitle sup {
   font-size: 0.28em;
@@ -580,8 +578,7 @@
   animation: reveal 0.8s 0.9s both;
 }
 .scrollIndicator {
-  position: absolute;
-  bottom: 24px;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -594,16 +591,16 @@
   opacity: 0;
 }
 .heroActive .scrollIndicator {
-  animation: reveal 0.5s 1.7s both;
+  animation: reveal 0.5s 0.8s both;
 }
 .scrollIndicator svg {
-  animation: bounce 1.5s infinite;
+  animation: bounce 2.4s ease-in-out infinite;
 }
 .audioControl {
   position: fixed;
   z-index: 20;
-  right: 16px;
-  top: 16px;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top));
   width: 48px;
   height: 48px;
   display: grid;
@@ -639,19 +636,19 @@
   box-shadow: 2px 2px var(--color-pink), 4px 4px var(--color-orange);
 }
 .heroActive .heroCTA {
-  animation: reveal 0.4s 1.4s both;
+  animation: reveal 0.4s 0.65s both;
 }
 .heroActive .heroTitle h1 > span:first-child {
-  animation: festivalTitleIn 0.55s 0.55s both;
+  animation: festivalTitleIn 0.65s 0.1s both;
 }
 .heroActive .heroTitle h1 > strong {
-  animation: festivalNumberIn 0.65s 0.85s both;
+  animation: festivalNumberIn 0.65s 0.2s both;
 }
 .heroActive .heroTitle h1 > span:last-child {
-  animation: festivalTitleIn 0.5s 1.1s both;
+  animation: festivalTitleIn 0.65s 0.3s both;
 }
 .heroActive .heroDate {
-  animation: reveal 0.4s 1.25s both;
+  animation: reveal 0.4s 0.55s both;
 }
 .heroCTA svg {
   flex-shrink: 0;
@@ -670,16 +667,11 @@
 }
 .discoBall {
   position: absolute;
-  top: 22px;
+  top: 20px;
   left: 50%;
   transform: translateX(-50%);
-  width: 112px;
+  width: clamp(90px, 24vw, 112px);
   aspect-ratio: 1;
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(circle at 36% 28%, #efe6d2 0%, #cdbfae 12%, #8e7a86 40%, #3f2637 68%, #1a0e18 100%);
-  border: 1px solid rgba(249, 230, 176, 0.16);
-  box-shadow: 0 0 28px rgba(255, 8, 117, 0.18), 0 0 56px rgba(255, 84, 8, 0.08), inset -20px -24px 34px rgba(8, 1, 4, 0.7), inset 12px 14px 20px rgba(255, 255, 255, 0.06);
   opacity: 0;
 }
 /* Storytelling */
@@ -725,7 +717,7 @@
 }
 .story .storyClosing h2 {
   font-family: var(--font-display);
-  font-size: clamp(42px, 13vw, 85px);
+  font-size: clamp(32px, 10vw, 85px);
   line-height: 1;
   max-width: 800px;
 }
@@ -786,12 +778,12 @@
 .story .storyChapterInner > strong {
   display: block;
   font-family: var(--font-display);
-  font-size: clamp(150px, 48vw, 300px);
+  font-size: clamp(110px, 44vw, 300px);
   line-height: 0.85;
   text-shadow: 5px 5px var(--color-cream), 9px 9px #31051d25;
   transform: rotate(-5deg);
-  color: var(--color-background);
-  -webkit-text-fill-color: var(--color-background);
+  color: #31051d;
+  -webkit-text-fill-color: #31051d;
 }
 .storyChapter:nth-child(2) .storyChapterInner > strong {
   transform: rotate(5deg);
@@ -804,15 +796,16 @@
 .story .storyChapterInner h2 {
   margin-top: 24px;
   font-family: var(--font-display);
-  font-size: clamp(35px, 10vw, 75px);
+  font-size: clamp(29px, 8vw, 75px);
   line-height: 0.95;
   max-width: 750px;
 }
 /* Event / countdown */
 .countdown, .eventInfo, .rsvp {
-  max-width: var(--content-width);
+  width: 100%;
+  max-width: var(--content-width, 680px);
   margin: auto;
-  padding: 64px 20px;
+  padding: 64px clamp(14px, 5vw, 20px);
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -820,7 +813,7 @@
 }
 .countdown h2, .eventInfo h2, .rsvp h2 {
   font-family: var(--font-display);
-  font-size: clamp(36px, 10vw, 64px);
+  font-size: clamp(30px, 8.5vw, 64px);
   line-height: 1.05;
 }
 .countdownGrid {
@@ -845,7 +838,7 @@
 .countdownUnit strong {
   display: block;
   font-family: var(--font-display);
-  font-size: clamp(26px, 9vw, 65px);
+  font-size: clamp(22px, 7.6vw, 60px);
   font-variant-numeric: tabular-nums;
 }
 .countdownUnit span {
@@ -898,7 +891,7 @@
   color: var(--color-lime);
 }
 /* RSVP / controls */
-.primaryButton, .outlineButton, .googleButton {
+.primaryButton, .outlineButton {
   width: 100%;
   min-height: 56px;
   display: flex;
@@ -917,18 +910,13 @@
   color: var(--color-background);
   box-shadow: 5px 5px var(--color-pink);
 }
-.primaryButton:active, .outlineButton:active, .googleButton:active {
+.primaryButton:active, .outlineButton:active {
   transform: scale(0.98);
 }
 .outlineButton {
   background: transparent;
   color: var(--color-cream);
   border: 2px solid var(--color-cream);
-}
-.googleButton {
-  background: #ffffff;
-  color: #202124;
-  border-radius: 4px;
 }
 .rsvp {
   scroll-margin-top: 30px;
@@ -940,7 +928,8 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+  min-width: 0;
   text-align: left;
 }
 .form h2 {
@@ -963,7 +952,7 @@
 }
 .options {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 .options button {
@@ -996,6 +985,8 @@
 }
 .companion button {
   flex: 0 0 48px;
+  display: grid;
+  place-items: center;
   background: var(--color-pink);
   color: var(--color-background);
   border: none;
@@ -1041,7 +1032,7 @@
   border-color: var(--color-pink);
   box-shadow: 4px 4px var(--color-pink);
 }
-.loading svg, .googleButton:disabled svg, .primaryButton:disabled svg {
+.loading svg, .primaryButton:disabled svg {
   animation: spin 1s linear infinite;
 }
 /* Tickets / footer */
@@ -1184,7 +1175,7 @@
 @keyframes festivalTitleIn {
   from {
     opacity: 0;
-    transform: translateY(40px) scale(0.85);
+    transform: translateY(18px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -1192,18 +1183,8 @@
   }
 }
 @keyframes festivalNumberIn {
-  0% {
-    opacity: 0;
-    transform: scale(1.5) rotate(8deg);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(0.94) rotate(-2deg);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(0);
-  }
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
 }
 @keyframes companionIn {
   from {
@@ -1225,14 +1206,6 @@
     transform: scale(1.03);
   }
 }
-@keyframes discoFloat {
-  0%, 100% {
-    transform: translate(-50%, -50%) translateY(0px);
-  }
-  50% {
-    transform: translate(-50%, -50%) translateY(-7px);
-  }
-}
 @keyframes auraPulse {
   0%, 100% {
     opacity: 0.55;
@@ -1241,36 +1214,6 @@
   50% {
     opacity: 0.9;
     transform: translate(-50%, -50%) scale(1.04);
-  }
-}
-@keyframes mirrorMovement {
-  0% {
-    transform: rotate(-10deg) translateX(0px);
-  }
-  100% {
-    transform: rotate(-10deg) translateX(18px);
-  }
-}
-@keyframes specularRotate {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes sparkleBlink {
-  0%, 100% {
-    opacity: 0.18;
-    transform: scale(0.82);
-  }
-  40% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-  60% {
-    opacity: 0.35;
-    transform: scale(0.95);
   }
 }
 @keyframes starTwinkle {
@@ -1293,143 +1236,66 @@
 }
 /* Responsive / accessibility */
 @media (min-width: 768px) {
-  .discoBall {
-    width: 136px;
-  }
-  .countdownGrid {
-    gap: 12px;
-  }
-  .ticketList {
-    max-width: 420px;
-  }
-  .heroCTA:hover {
-    transform: translateY(-3px) rotate(-2deg);
-    box-shadow: 7px 7px var(--color-pink), 10px 10px var(--color-orange);
-  }
-  .storyChapter::after {
-    font-size: 340px;
-  }
-  .openingFrame {
-    inset: 24px;
-  }
-  .openingHeader {
-    top: 40px;
-  }
-  .openingFooter {
-    bottom: 38px;
-    left: 40px;
-    right: 40px;
-  }
+  .discoBall { width: 136px; }
+  .countdownGrid { gap: 12px; }
+  .ticketList { max-width: 420px; }
+  .storyChapter::after { font-size: 340px; }
+  .openingFrame { inset: 24px; }
+  .openingHeader { top: 28px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .heroCTA:hover { transform: translateY(-3px) rotate(-2deg); }
 }
 @media (max-width: 520px) {
-  .openingHeader {
-    top: 24px;
-    font-size: 9px;
-    gap: 8px;
-  }
-  .openingHeaderLine {
-    max-width: 44px;
-  }
-  .openingStage {
-    height: 250px;
-  }
-  .openingDescription {
-    font-size: 14px;
-  }
-  .enterButton {
-    min-height: 70px;
-    padding: 14px 16px;
-    gap: 14px;
-  }
-  .enterButtonText > span {
-    font-size: clamp(20px, 6vw, 26px);
-  }
-  .enterButtonText small {
-    font-size: 9px;
-    letter-spacing: 1.3px;
-  }
-  .openingFooter {
-    font-size: 8px;
-    gap: 12px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
+  .openingHeader { top: max(18px, env(safe-area-inset-top)); font-size: 9px; gap: 8px; left: 16px; right: 16px; letter-spacing: 1px; }
+  .openingHeaderLine { max-width: 30px; }
+  .openingContent { gap: 12px; }
+  .openingHeadline span { font-size: clamp(29px, 8vw, 46px); }
+  .openingHeadline strong { font-size: clamp(33px, 9vw, 52px); }
+  .openingDescription { font-size: 14px; }
+  .enterButton { min-height: 64px; padding: 12px; gap: 12px; margin-top: 6px; }
+  .enterButtonText > span { font-size: clamp(18px, 5.8vw, 26px); }
+  .enterButtonText small { font-size: 9px; letter-spacing: 1px; }
+  .openingFooter { font-size: 8px; gap: 6px 12px; }
+  .heroTitle .eyebrow { letter-spacing: 2px; font-size: 10px; }
+  .heroCTA { font-size: clamp(17px, 5.3vw, 24px); min-height: 54px; padding: 12px; }
+  .eventRow { gap: 12px; padding: 15px; }
+  .eventRow h3 { font-size: 18px; overflow-wrap: anywhere; }
+  .ticketBody { padding: 18px; }
+  .ticketHeader { letter-spacing: 1px; }
+  .starOne, .starTwo, .starThree { font-size: 24px; pointer-events: none; }
 }
 @media (max-height: 760px) {
-  .hero {
-    padding-top: 110px;
-    padding-bottom: 70px;
-  }
-  .discoBall {
-    top: 12px;
-    width: 88px;
-  }
-  .heroTitle h1 span {
-    font-size: clamp(45px, 13vw, 85px);
-  }
-  .heroTitle h1 strong {
-    font-size: clamp(85px, 24vw, 150px);
-  }
-  .heroDate {
-    margin-top: 20px;
-    font-size: 12px;
-  }
-  .heroCTA {
-    min-height: 52px;
-    margin-top: 18px;
-    padding: 12px;
-    font-size: clamp(18px, 5vw, 24px);
-  }
-  .heroTitle .eyebrow {
-    margin-bottom: 12px;
-  }
-  .scrollIndicator {
-    bottom: 14px;
-    gap: 6px;
-  }
-  .scrollIndicator svg {
-    width: 20px;
-    height: 20px;
-  }
+  .opening { justify-content: safe center; padding-top: 48px; }
+  .openingStage { height: clamp(120px, 26svh, 190px); }
+  .openingDiscoBall { width: clamp(105px, min(34vw, 23svh), 170px); }
+  .openingContent { gap: 10px; }
+  .openingFooter { margin-top: 14px; }
+  .hero { padding-top: 104px; padding-bottom: 18px; gap: 14px; }
+  .discoBall { top: 12px; width: 84px; }
+  .heroTitle h1 span { font-size: clamp(38px, min(13vw, 9svh), 75px); }
+  .heroTitle h1 strong { font-size: clamp(70px, min(24vw, 16svh), 140px); }
+  .heroDate { margin-top: 18px; font-size: 12px; }
+  .heroCTA { margin-top: 17px; }
+  .heroTitle .eyebrow { margin-bottom: 10px; }
+  .scrollIndicator { gap: 6px; }
+  .scrollIndicator svg { width: 20px; height: 20px; }
 }
-@media (max-height: 740px) {
-  .opening {
-    justify-content: flex-start;
-    padding-top: 58px;
-  }
-  .openingStage {
-    height: 220px;
-  }
-  .openingContent {
-    gap: 13px;
-  }
-  .openingFooter {
-    position: relative;
-    inset: auto;
-    margin-top: 22px;
-  }
+@media (max-width: 360px) {
+  .options { grid-template-columns: 1fr; }
+  .countdownUnit span { font-size: 9px; letter-spacing: 0; }
+  .countdownUnit { padding-inline: 2px; }
+  .ticketDetails strong { font-size: 25px; }
+  .heroCTA { gap: 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .heroActive .heroCTA {
-    opacity: 1;
-    animation: none;
+  .app *, .app *::before, .app *::after, .transitionBall, .transitionBall * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  .heroActive .heroTitle, .heroActive .heroTitle * {
-    animation: none !important;
-    opacity: 1;
-  }
-  .heroActive .heroTitle, .heroActive .heroTitle *, .heroActive .scrollIndicator, .heroActive .discoBall, .heroActive .starOne, .heroActive .starTwo, .heroActive .starThree {
-    animation: none !important;
-    opacity: 1;
-  }
-  .heroActive .spotlightLeft, .heroActive .spotlightRight {
-    animation: none;
-    opacity: 0.65;
-  }
-  .heroCTA::after, .mirrorTiles, .scrollIndicator svg, .transitionBall, .companion {
-    animation: none;
-  }
-  .openingDiscoBall, .openingAmbient, .ballAura, .mirrorSpecular, .mirrorSparkles span, .stageStarOne, .stageStarTwo, .stageStarThree, .stageStarFour, .enterButton::before {
-    animation: none !important;
-  }
+  .heroActive .heroTitle, .heroActive .heroTitle *, .heroActive .scrollIndicator,
+  .heroActive .discoBall, .heroActive .starOne, .heroActive .starTwo, .heroActive .starThree { opacity: 1; }
+  .heroActive .spotlightLeft, .heroActive .spotlightRight { opacity: 0.65; }
 }

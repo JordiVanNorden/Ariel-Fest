@@ -1,10 +1,9 @@
-
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { flushSync } from "react-dom";
 
-import { onAuthStateChanged } from "firebase/auth";
+import { signInAnonymously } from "firebase/auth";
 import type { User } from "firebase/auth";
 
 import {
@@ -24,15 +23,9 @@ import confetti from "canvas-confetti";
 
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Flip } from "gsap/Flip";
 
 import { auth } from "./config/firebase";
 import { EVENT } from "./config/event";
-
-import {
-  signInWithGoogle,
-  logout,
-} from "./services/auth.service";
 
 import {
   getRSVP,
@@ -46,7 +39,20 @@ import type {
 
 import styles from "./App.module.css";
 
-gsap.registerPlugin(ScrollTrigger, Flip);
+gsap.registerPlugin(ScrollTrigger);
+
+let anonymousSession: Promise<User> | null = null;
+
+function ensureGuestSession(): Promise<User> {
+  if (!anonymousSession) {
+    anonymousSession = (async () => {
+      await auth.authStateReady();
+      // Keep existing Google sessions so earlier RSVPs remain accessible.
+      return auth.currentUser ?? (await signInAnonymously(auth)).user;
+    })().finally(() => { anonymousSession = null; });
+  }
+  return anonymousSession;
+}
 
 /* =========================================
    COUNTDOWN
@@ -233,99 +239,49 @@ function App() {
   const transitionRef =
     useRef<gsap.core.Timeline | null>(null);
 
-  const flipRef =
-    useRef<gsap.core.Timeline | null>(null);
-
   const transitionBallRef =
     useRef<HTMLDivElement | null>(null);
 
   const enteringRef = useRef(false);
+  const savingRef = useRef(false);
+  const transitionFinishRef = useRef<(() => void) | null>(null);
+  const [retry, setRetry] = useState(0);
 
   /* =========================================
      AUTHENTICATION AND RSVP RECOVERY
      ========================================= */
 
   useEffect(() => {
-    let revision = 0;
-
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      async (currentUser) => {
-        const currentRevision = ++revision;
-
+    let active = true;
+    setHydrating(true);
+    setRecoveryError(false);
+    setError("");
+    void (async () => {
+      try {
+        const currentUser = await ensureGuestSession();
+        if (!active) return;
         setUser(currentUser);
-        setAuthReady(true);
-
-        setSaved(null);
-        setEditing(false);
-        setError("");
-        setRecoveryError(false);
-
-        setCompanions([]);
-        setStatus("confirmed");
-
-        setFullName(
-          currentUser?.displayName ?? ""
-        );
-
-        if (!currentUser) {
+        const result = await getRSVP();
+        if (!active) return;
+        setSaved(result ?? null);
+        setFullName(result?.fullName ?? "");
+        setStatus(result?.status ?? "confirmed");
+        setCompanions(result?.companions ?? []);
+        setEditing(!result);
+      } catch (error) {
+        if (!active) return;
+        console.error("[RSVP RECOVERY]", error);
+        setRecoveryError(true);
+        setError("No pudimos cargar tu invitación. Verificá tu conexión y reintentá.");
+      } finally {
+        if (active) {
+          setAuthReady(true);
           setHydrating(false);
-          return;
-        }
-
-        setHydrating(true);
-
-        try {
-          const result = await getRSVP();
-
-          if (currentRevision !== revision) {
-            return;
-          }
-
-          if (result) {
-            setSaved(result);
-
-            setFullName(result.fullName);
-            setStatus(result.status);
-            setCompanions(result.companions);
-
-            setEditing(false);
-          } else {
-            // First login:
-            // open the form without writing to Firestore.
-
-            setSaved(null);
-            setEditing(true);
-          }
-        } catch (error) {
-          if (currentRevision !== revision) {
-            return;
-          }
-
-          console.error(
-            "[RSVP RECOVERY]",
-            error
-          );
-
-          setRecoveryError(true);
-
-          setError(
-            "No pudimos recuperar tu confirmación. " +
-              "Recargá la página para reintentar."
-          );
-        } finally {
-          if (currentRevision === revision) {
-            setHydrating(false);
-          }
         }
       }
-    );
-
-    return () => {
-      revision++;
-      unsubscribe();
-    };
-  }, []);
+    })();
+    return () => { active = false; };
+  }, [retry]);
 
   /* =========================================
      SCROLL LOCK
@@ -354,12 +310,20 @@ function App() {
      ========================================= */
 
   useEffect(() => {
+    const audio = audioRef.current;
     return () => {
       transitionRef.current?.kill();
-      flipRef.current?.kill();
 
       transitionBallRef.current?.remove();
+      transitionFinishRef.current = null;
+      if (audio) gsap.killTweensOf(audio);
     };
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => transitionFinishRef.current?.();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   /* =========================================
@@ -376,43 +340,22 @@ function App() {
     if (reducedMotion) return;
 
     const context = gsap.context(() => {
-      gsap.fromTo(
-        "[data-hero-title]",
-        {
-          y: 0,
-          scale: 1,
-        },
-        {
-          y: -80,
-          scale: 0.9,
-          ease: "none",
-
-          scrollTrigger: {
-            trigger: "[data-hero]",
-            start: "top top",
-            end: "bottom top",
-            scrub: true,
-          },
-        }
-      );
-
       gsap.utils
         .toArray<HTMLElement>("[data-reveal]")
         .forEach((element, index) => {
           gsap.fromTo(
             element,
             {
-              x: index % 2 === 0 ? -60 : 60,
-              opacity: 0,
-              rotationY:
-                index % 2 === 0 ? 12 : -12,
+              x: index % 2 === 0 ? -16 : 16,
+              y: 16,
+              opacity: 0.72,
             },
             {
               x: 0,
+              y: 0,
               opacity: 1,
-              rotationY: 0,
-              duration: 0.85,
-              ease: "power3.out",
+              duration: 0.7,
+              ease: "power2.out",
 
               scrollTrigger: {
                 trigger: element,
@@ -434,191 +377,88 @@ function App() {
      ========================================= */
 
   function startExperience(withMusic = true) {
-    if (enteringRef.current || started) {
-      return;
-    }
-
+    if (enteringRef.current || started) return;
     enteringRef.current = true;
 
     const opening = openingRef.current;
-    const sourceBall = openingBallRef.current;
-    const destinationBall = heroBallRef.current;
+    const source = openingBallRef.current;
+    const destination = heroBallRef.current;
     const audio = audioRef.current;
 
-    /*
-     * The audio is started directly from the
-     * user's gesture to comply with mobile
-     * autoplay restrictions.
-     */
-
     if (withMusic && audio) {
-      audio.volume = 0;
-
-      void audio
-        .play()
-        .then(() => {
-          setMuted(false);
-
-          gsap.to(audio, {
-            volume: 0.55,
-            duration: 2,
-            delay: 0.8,
-            ease: "power2.out",
-          });
-        })
-        .catch(() => {
-          setMuted(true);
-        });
+      audio.volume = 0.55;
+      void audio.play().catch(() => setMuted(true));
     }
 
     const finish = () => {
+      if (!enteringRef.current) return;
+      enteringRef.current = false;
+      transitionFinishRef.current = null;
+      transitionRef.current?.kill();
+      transitionRef.current = null;
       transitionBallRef.current?.remove();
       transitionBallRef.current = null;
-
-      if (destinationBall) {
-        gsap.set(destinationBall, {
-          clearProps: "visibility,opacity",
-        });
-      }
-
-      enteringRef.current = false;
-
-      setStarted(true);
-      setTransitioning(false);
-
-      requestAnimationFrame(() => {
-        ScrollTrigger.refresh();
+      if (destination) destination.style.removeProperty("visibility");
+      flushSync(() => {
+        setStarted(true);
+        setTransitioning(false);
       });
+      requestAnimationFrame(() => ScrollTrigger.refresh());
     };
 
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
-    if (
-      !opening ||
-      !sourceBall ||
-      !destinationBall ||
-      reducedMotion
-    ) {
+    if (!opening || !source || !destination ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       finish();
       return;
     }
 
-    setTransitioning(true);
-
-    window.scrollTo(0, 0);
-
-    const sourceRect =
-      sourceBall.getBoundingClientRect();
-
-    /*
-     * Create a temporary ball above the entire
-     * application. This avoids clipping and
-     * positioning conflicts during the zoom.
-     */
-
-    const floatingBall =
-      sourceBall.cloneNode(true) as HTMLDivElement;
-
-    floatingBall.className =
-      styles.transitionBall;
-
-    floatingBall.setAttribute(
-      "aria-hidden",
-      "true"
-    );
-
-    Object.assign(floatingBall.style, {
-      position: "fixed",
-      top: `${sourceRect.top}px`,
-      left: `${sourceRect.left}px`,
-      width: `${sourceRect.width}px`,
-      height: `${sourceRect.height}px`,
-      margin: "0",
-      zIndex: "9999",
-      pointerEvents: "none",
+    // Read geometry once. No per-frame width, height, top or left writes.
+    window.scrollTo({ top: 0, behavior: "instant" });
+    const from = source.getBoundingClientRect();
+    const to = destination.getBoundingClientRect();
+    if (!from.width || !to.width) { finish(); return; }
+    const cx = (r: DOMRect) => r.left + r.width / 2;
+    const cy = (r: DOMRect) => r.top + r.height / 2;
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = window.innerHeight;
+    const diameter = Math.hypot(viewportWidth, viewportHeight) * 1.12;
+    const overlay = source.cloneNode(true) as HTMLDivElement;
+    overlay.className = styles.transitionBall;
+    overlay.setAttribute("aria-hidden", "true");
+    // Use final size as the base so the final hand-off is pixel-aligned.
+    Object.assign(overlay.style, {
+      left: `${to.left}px`, top: `${to.top}px`,
+      width: `${to.width}px`, height: `${to.height}px`,
     });
-
-    document.body.appendChild(floatingBall);
-
-    transitionBallRef.current = floatingBall;
-
-    gsap.set(sourceBall, {
-      visibility: "hidden",
+    document.body.appendChild(overlay);
+    transitionBallRef.current = overlay;
+    gsap.set(overlay, {
+      x: cx(from) - cx(to), y: cy(from) - cy(to),
+      scale: from.width / to.width, force3D: true,
     });
+    source.style.visibility = "hidden";
+    destination.style.visibility = "hidden";
+    flushSync(() => setTransitioning(true));
+    transitionFinishRef.current = finish;
 
-    const targetDiameter =
-      Math.hypot(
-        window.innerWidth,
-        window.innerHeight
-      ) * 1.05;
-    const timeline = gsap.timeline();
-
+    const timeline = gsap.timeline({ onComplete: finish });
     transitionRef.current = timeline;
-
     timeline
-      .to(
-        opening.querySelectorAll(
-          `.${styles.openingContent},
-           .${styles.openingHeader},
-           .${styles.openingFooter}`
-        ),
-        {
-          opacity: 0,
-          y: 18,
-          duration: 0.35,
-        },
-        0
-      )
-      .to(
-        floatingBall,
-        {
-          width: targetDiameter,
-          height: targetDiameter,
-          top:
-            (window.innerHeight - targetDiameter) / 2,
-          left:
-            (window.innerWidth - targetDiameter) / 2,
-          duration: 1.15,
-          ease: "power2.inOut",
-        },
-        0
-      )
+      .to(opening.querySelectorAll(
+        `.${styles.openingContent}, .${styles.openingHeader}, .${styles.openingFooter}`
+      ), { opacity: 0, y: 10, duration: 0.45, ease: "power2.out" }, 0)
+      .to(overlay, {
+        x: viewportWidth / 2 - cx(to),
+        y: viewportHeight / 2 - cy(to),
+        scale: diameter / to.width,
+        duration: 0.95, ease: "power2.inOut",
+      }, 0)
       .call(() => {
-        const state =
-          Flip.getState(floatingBall);
-
-        /*
-         * Reveal the next scene while the
-         * disco ball still covers the screen.
-         */
-
-        flushSync(() => {
-          setStarted(true);
-        });
-
-        gsap.set(destinationBall, {
-          visibility: "hidden",
-        });
-
-        const destinationRect =
-          destinationBall.getBoundingClientRect();
-
-        gsap.set(floatingBall, {
-          top: destinationRect.top,
-          left: destinationRect.left,
-          width: destinationRect.width,
-          height: destinationRect.height,
-        });
-
-        flipRef.current = Flip.from(state, {
-          targets: floatingBall,
-          scale: true,
-          duration: 1.3,
-          ease: "power2.inOut",
-          onComplete: finish,
-        });
+        flushSync(() => setStarted(true));
+      })
+      .to(overlay, {
+        x: 0, y: 0, scale: 1,
+        duration: 1.05, ease: "power2.inOut",
       });
   }
 
@@ -646,45 +486,6 @@ function App() {
     } else {
       audio.pause();
       setMuted(true);
-    }
-  }
-
-  /* =========================================
-     GOOGLE AUTHENTICATION
-     ========================================= */
-
-  async function handleLogin() {
-    setLoading(true);
-    setError("");
-
-    try {
-      // Authentication only.
-      // Never save an RSVP here.
-
-      await signInWithGoogle();
-    } catch (error) {
-      console.error("[AUTH]", error);
-
-      setError(
-        "No pudimos iniciar sesión. " +
-          "Si estás en WhatsApp, abrí la " +
-          "invitación en Chrome o Safari " +
-          "e intentá nuevamente."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleLogout() {
-    setError("");
-
-    try {
-      await logout();
-    } catch {
-      setError(
-        "No pudimos cerrar la sesión."
-      );
     }
   }
 
@@ -802,6 +603,7 @@ function App() {
     event.preventDefault();
 
     if (
+      savingRef.current ||
       loading ||
       hydrating ||
       !user ||
@@ -860,6 +662,7 @@ function App() {
       companions: cleanCompanions,
     };
 
+    savingRef.current = true;
     setLoading(true);
     setError("");
 
@@ -891,6 +694,7 @@ function App() {
           "Verificá tu conexión e intentá nuevamente."
       );
     } finally {
+      savingRef.current = false;
       setLoading(false);
     }
   }
@@ -922,6 +726,7 @@ function App() {
           ref={openingRef}
           className={styles.opening}
           aria-busy={transitioning}
+          inert={transitioning}
         >
           <div className={styles.openingBackdropGlow} />
           <div className={styles.openingGrain} />
@@ -1029,6 +834,8 @@ function App() {
           MAIN EXPERIENCE
           ===================================== */}
 
+      {transitioning && <div className={styles.transitionShield} aria-hidden="true" />}
+
       <div inert={!started || transitioning}>
         {started && !transitioning && (
           <button
@@ -1069,11 +876,17 @@ function App() {
               ref={heroBallRef}
               className={styles.discoBall}
             >
+              <div className={styles.ballShadow} />
+              <div className={styles.ballCoreGlow} />
               <div className={styles.mirrorTiles} />
-
-              <div
-                className={styles.mirrorReflection}
-              />
+              <div className={styles.mirrorReflection} />
+              <div className={styles.mirrorSpecular} />
+              <div className={styles.mirrorSparkles}>
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
             </div>
 
             <span className={styles.starOne}>
@@ -1288,39 +1101,11 @@ function App() {
 
                 Cargando tu invitación...
               </div>
-            ) : !user ? (
-              <>
-                <h2>
-                  ¿NOS VEMOS EN LA PISTA?
-                </h2>
-
-                <p>
-                  Confirmá tu asistencia y la de
-                  tus acompañantes con una sola cuenta.
-                </p>
-
-                <button
-                  className={styles.googleButton}
-                  onClick={handleLogin}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <>
-                      <LoaderCircle size={20} />
-
-                      Conectando...
-                    </>
-                  ) : (
-                    "Continuar con Google"
-                  )}
-                </button>
-              </>
-            ) : recoveryError ? (
+            ) : recoveryError || !user ? (
               <button
+                type="button"
                 className={styles.outlineButton}
-                onClick={() =>
-                  window.location.reload()
-                }
+                onClick={() => setRetry((value) => value + 1)}
               >
                 REINTENTAR
               </button>
@@ -1376,7 +1161,7 @@ function App() {
 
                 <p className={styles.formDescription}>
                   Completá tus datos y agregá a las
-                  personas que vienen con vos.
+                  personas que vienen con vos. Guardá tus entradas en este navegador.
                 </p>
 
                 <label htmlFor="fullName">
@@ -1393,6 +1178,7 @@ function App() {
                   minLength={2}
                   maxLength={100}
                   autoComplete="name"
+                  placeholder="Nombre y apellido"
                   disabled={loading}
                 />
 
@@ -1528,15 +1314,7 @@ function App() {
               </form>
             )}
 
-            {user && (
-              <button
-                className={styles.skipButton}
-                disabled={loading || hydrating}
-                onClick={handleLogout}
-              >
-                Cerrar sesión
-              </button>
-            )}
+
           </section>
         </main>
 
