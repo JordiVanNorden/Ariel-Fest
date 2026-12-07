@@ -1,0 +1,82 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid;
+    }
+
+    function validName(name) {
+      return name is string
+        && name.size() >= 2
+        && name.size() <= 100;
+    }
+
+    function validCompanions(c) {
+      return c is list
+        && c.size() <= 10
+        && (c.size() < 1 || validName(c[0]))
+        && (c.size() < 2 || validName(c[1]))
+        && (c.size() < 3 || validName(c[2]))
+        && (c.size() < 4 || validName(c[3]))
+        && (c.size() < 5 || validName(c[4]))
+        && (c.size() < 6 || validName(c[5]))
+        && (c.size() < 7 || validName(c[6]))
+        && (c.size() < 8 || validName(c[7]))
+        && (c.size() < 9 || validName(c[8]))
+        && (c.size() < 10 || validName(c[9]));
+    }
+
+    function validRSVP(data) {
+      return data.keys().hasAll([
+          'fullName',
+          'status',
+          'companions',
+          'attendeeCount',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName',
+          'status',
+          'companions',
+          'attendeeCount',
+          'updatedAt'
+        ])
+        && validName(data.fullName)
+        && data.status in ['confirmed', 'declined']
+        && validCompanions(data.companions)
+        && data.attendeeCount is int
+        && data.updatedAt == request.time
+        && (
+          (
+            data.status == 'confirmed'
+            && data.attendeeCount ==
+              1 + data.companions.size()
+          )
+          ||
+          (
+            data.status == 'declined'
+            && data.companions.size() == 0
+            && data.attendeeCount == 0
+          )
+        );
+    }
+
+    match /rsvps/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create, update:
+        if isOwner(uid)
+        && validRSVP(request.resource.data);
+
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
