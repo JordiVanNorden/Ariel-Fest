@@ -54,6 +54,23 @@ function ensureGuestSession(): Promise<User> {
   return anonymousSession;
 }
 
+// Only timeout reads/authentication, never an in-flight write.
+function withReadTimeout<T>(operation: Promise<T>, ms = 12000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error("RSVP_READ_TIMEOUT")), ms);
+    operation.then(
+      (value) => { window.clearTimeout(timer); resolve(value); },
+      (cause: unknown) => { window.clearTimeout(timer); reject(cause); }
+    );
+  });
+}
+
+function sameResponse(a: RSVPInput, b: RSVPInput): boolean {
+  return a.fullName === b.fullName && a.status === b.status &&
+    a.companions.length === b.companions.length &&
+    a.companions.every((name, index) => name === b.companions[index]);
+}
+
 /* =========================================
    COUNTDOWN
    ========================================= */
@@ -196,15 +213,12 @@ function App() {
 
   const [muted, setMuted] = useState(true);
 
-  /* AUTHENTICATION STATE */
-
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-
   /* RSVP STATE */
 
   const [loading, setLoading] = useState(false);
-  const [hydrating, setHydrating] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [connectionNotice, setConnectionNotice] = useState("");
+  const [reviewRequired, setReviewRequired] = useState(false);
 
   const [fullName, setFullName] = useState("");
 
@@ -220,8 +234,7 @@ function App() {
   const [editing, setEditing] = useState(false);
 
   const [error, setError] = useState("");
-  const [recoveryError, setRecoveryError] =
-    useState(false);
+
 
   /* REFERENCES */
 
@@ -244,44 +257,59 @@ function App() {
 
   const enteringRef = useRef(false);
   const savingRef = useRef(false);
+  const submitVersion = useRef(0);
   const transitionFinishRef = useRef<(() => void) | null>(null);
-  const [retry, setRetry] = useState(0);
+  const draftTouched = useRef(false);
+  const baseline = useRef<RSVPInput | null>(null);
 
   /* =========================================
      AUTHENTICATION AND RSVP RECOVERY
      ========================================= */
 
-  useEffect(() => {
-    let active = true;
-    setHydrating(true);
-    setRecoveryError(false);
-    setError("");
-    void (async () => {
-      try {
-        const currentUser = await ensureGuestSession();
-        if (!active) return;
-        setUser(currentUser);
-        const result = await getRSVP();
-        if (!active) return;
-        setSaved(result ?? null);
-        setFullName(result?.fullName ?? "");
-        setStatus(result?.status ?? "confirmed");
-        setCompanions(result?.companions ?? []);
-        setEditing(!result);
-      } catch (error) {
-        if (!active) return;
-        console.error("[RSVP RECOVERY]", error);
-        setRecoveryError(true);
-        setError("No pudimos cargar tu invitación. Verificá tu conexión y reintentá.");
-      } finally {
-        if (active) {
-          setAuthReady(true);
-          setHydrating(false);
+  // Recover existing sessions in the background, without creating a new user.
+    useEffect(() => {
+      if (!started) return;
+
+      let active = true;
+      const version = submitVersion.current;
+
+      void (async () => {
+        try {
+          await withReadTimeout(auth.authStateReady());
+
+          if (
+            !active ||
+            version !== submitVersion.current ||
+            savingRef.current ||
+            !auth.currentUser
+          ) return;
+
+          setChecking(true);
+        if (!active || version !== submitVersion.current || savingRef.current || !auth.currentUser) return;
+        const result = await withReadTimeout(getRSVP());
+        if (!active || version !== submitVersion.current || savingRef.current || !result) return;
+        setSaved(result);
+        if (draftTouched.current) {
+          setEditing(true);
+          setReviewRequired(true);
+          setConnectionNotice("Ya existe una respuesta en este navegador. Revisala antes de modificarla.");
+          return;
         }
+        baseline.current = result;
+        setFullName(result.fullName);
+        setStatus(result.status);
+        setCompanions([...result.companions]);
+        setEditing(false);
+      } catch (cause) {
+        if (!active || version !== submitVersion.current || savingRef.current) return;
+        console.error("[RSVP RECOVERY]", cause);
+        setConnectionNotice("No pudimos consultar tu respuesta anterior. Podés completar el formulario y reintentar al confirmar.");
+      } finally {
+        if (active) setChecking(false);
       }
     })();
     return () => { active = false; };
-  }, [retry]);
+  }, [started]);
 
   /* =========================================
      SCROLL LOCK
@@ -496,6 +524,10 @@ function App() {
   function handleEdit() {
     if (!saved) return;
 
+    baseline.current = saved;
+    draftTouched.current = true;
+    setReviewRequired(false);
+    setConnectionNotice("");
     setFullName(saved.fullName);
     setStatus(saved.status);
     setCompanions([...saved.companions]);
@@ -507,6 +539,10 @@ function App() {
   function cancelEdit() {
     if (!saved) return;
 
+    baseline.current = saved;
+    draftTouched.current = true;
+    setReviewRequired(false);
+    setConnectionNotice("");
     setFullName(saved.fullName);
     setStatus(saved.status);
     setCompanions([...saved.companions]);
@@ -605,9 +641,7 @@ function App() {
     if (
       savingRef.current ||
       loading ||
-      hydrating ||
-      !user ||
-      recoveryError
+      reviewRequired
     ) {
       return;
     }
@@ -663,11 +697,31 @@ function App() {
     };
 
     savingRef.current = true;
+    submitVersion.current += 1;
+    setChecking(false);
     setLoading(true);
+    setConnectionNotice("");
     setError("");
 
     try {
+      await withReadTimeout(ensureGuestSession());
+      // Never interpret a failed read as a missing document.
+      const existing = await withReadTimeout(getRSVP());
+      if (existing && (!baseline.current || !sameResponse(existing, baseline.current))) {
+        setSaved(existing);
+        setEditing(true);
+        setReviewRequired(true);
+        setConnectionNotice("Encontramos una respuesta previa. Revisala antes de guardar cambios. Tus datos siguen en el formulario.");
+        return;
+      }
+      if (!existing && baseline.current) {
+        setError("La respuesta anterior ya no está disponible. Recargá la página antes de modificarla.");
+        return;
+      }
       await saveRSVP(payload);
+      baseline.current = payload;
+      draftTouched.current = false;
+      setReviewRequired(false);
 
       // Celebrate only after Firestore
       // successfully saves the confirmation.
@@ -691,7 +745,7 @@ function App() {
 
       setError(
         "No pudimos guardar tu respuesta. " +
-          "Verificá tu conexión e intentá nuevamente."
+          "Verificá tu conexión e intentá nuevamente. Tus datos siguen en el formulario."
       );
     } finally {
       savingRef.current = false;
@@ -1092,24 +1146,20 @@ function App() {
               </p>
             )}
 
-            {!authReady || hydrating ? (
-              <div
-                className={styles.loading}
-                role="status"
-              >
-                <LoaderCircle size={30} />
-
-                Cargando tu invitación...
-              </div>
-            ) : recoveryError || !user ? (
-              <button
-                type="button"
-                className={styles.outlineButton}
-                onClick={() => setRetry((value) => value + 1)}
-              >
-                REINTENTAR
+            {checking && !saved && (
+              <p role="status" className={styles.formDescription}>
+                Consultando si ya tenés una respuesta. Podés completar tus datos mientras tanto.
+              </p>
+            )}
+            {connectionNotice && (
+              <p role="status" className={styles.formDescription}>{connectionNotice}</p>
+            )}
+            {reviewRequired && saved && (
+              <button type="button" className={styles.outlineButton} onClick={handleEdit} disabled={loading}>
+                CARGAR RESPUESTA ANTERIOR
               </button>
-            ) : saved && !editing ? (
+            )}
+            {saved && !editing ? (
               <div className={styles.success}>
                 <Check size={45} />
 
@@ -1156,6 +1206,8 @@ function App() {
               <form
                 className={styles.form}
                 onSubmit={handleSubmit}
+                onChange={() => { draftTouched.current = true; }}
+                onClickCapture={() => { draftTouched.current = true; }}
               >
                 <h2>¿NOS ACOMPAÑÁS?</h2>
 
@@ -1288,7 +1340,7 @@ function App() {
                 <button
                   type="submit"
                   className={styles.primaryButton}
-                  disabled={loading}
+                  disabled={loading || reviewRequired}
                 >
                   {loading ? (
                     <>
@@ -1301,7 +1353,7 @@ function App() {
                   )}
                 </button>
 
-                {saved && editing && (
+                {saved && editing && !reviewRequired && (
                   <button
                     type="button"
                     className={styles.skipButton}
