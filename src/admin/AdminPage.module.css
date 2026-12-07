@@ -164,3 +164,128 @@
     transition: none;
   }
 }
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  width: 100%;
+  padding: 16px;
+
+  background: #ffffff06;
+  border: 1px solid var(--admin-border);
+  border-radius: 14px;
+
+  text-align: left;
+}
+
+.account img {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.account > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  min-width: 0;
+}
+
+.account strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.account span {
+  color: var(--admin-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  width: 100%;
+  padding: 14px;
+
+  border: 1px solid #ff668840;
+  border-radius: 12px;
+
+  background: #ff668810;
+  color: #ffa9ba;
+
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.error svg {
+  flex-shrink: 0;
+}
+
+.logoutButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+
+  width: 100%;
+  min-height: 48px;
+  padding: 12px;
+
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+
+  background: transparent;
+  color: var(--admin-text);
+
+  font-size: 14px;
+  font-weight: 600;
+
+  transition: background 180ms ease;
+}
+
+.logoutButton:hover:not(:disabled) {
+  background: #ffffff08;
+}
+
+.logoutButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.loginButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.spinner {
+  animation: adminSpin 0.9s linear infinite;
+}
+
+@keyframes adminSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+
+  .logoutButton {
+    transition: none;
+  }
+}
