@@ -289,3 +289,261 @@
     transition: none;
   }
 }
+
+/* ========================================
+   DASHBOARD LAYOUT
+   ======================================== */
+
+.dashboardPage {
+  display: block;
+  padding: clamp(16px, 4vw, 48px);
+}
+
+.dashboardContainer {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.dashboardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.dashboardHeader .logoutButton {
+  width: auto;
+  flex-shrink: 0;
+  padding-inline: 18px;
+}
+
+/* ========================================
+   GUEST OVERVIEW
+   ======================================== */
+
+.guestOverview {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.overviewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.overviewHeader h2 {
+  font-size: clamp(20px, 4vw, 28px);
+  letter-spacing: -0.5px;
+}
+
+.overviewHeader p {
+  color: var(--admin-muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+.refreshButton {
+  display: grid;
+  place-items: center;
+
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+
+  background: var(--admin-surface);
+  color: var(--admin-accent);
+
+  transition: background 180ms ease;
+}
+
+.refreshButton:hover:not(:disabled) {
+  background: #ffffff12;
+}
+
+.refreshButton:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.overviewLoading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  min-height: 180px;
+
+  color: var(--admin-muted);
+}
+
+/* ========================================
+   STATISTICS
+   ======================================== */
+
+.overviewStats {
+  display: grid;
+  grid-template-columns: repeat(
+    3,
+    minmax(0, 1fr)
+  );
+  gap: 16px;
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  min-width: 0;
+  padding: clamp(16px, 3vw, 24px);
+
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: 16px;
+}
+
+.statCard strong {
+  color: var(--admin-accent);
+  font-size: clamp(28px, 5vw, 40px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.statCard span {
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ========================================
+   GUEST LIST
+   ======================================== */
+
+.guestList {
+  overflow: hidden;
+
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: 16px;
+}
+
+.guestRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  padding: 18px 20px;
+}
+
+.guestRow + .guestRow {
+  border-top: 1px solid var(--admin-border);
+}
+
+.guestRow > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.guestRow strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.guestRow small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.guestStatus {
+  flex-shrink: 0;
+
+  padding: 6px 10px;
+  border-radius: 6px;
+
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.guestStatus[data-status="confirmed"] {
+  background: #22c55e15;
+  color: #86efac;
+}
+
+.guestStatus[data-status="declined"] {
+  background: #ef444415;
+  color: #fca5a5;
+}
+
+.emptyGuests {
+  padding: 32px;
+  text-align: center;
+
+  border: 1px dashed var(--admin-border);
+  border-radius: 12px;
+  color: var(--admin-muted);
+}
+
+/* ========================================
+   RESPONSIVE
+   ======================================== */
+
+@media (max-width: 768px) {
+  .overviewStats {
+    grid-template-columns: repeat(
+      2,
+      minmax(0, 1fr)
+    );
+    gap: 10px;
+  }
+
+  .dashboardContainer {
+    gap: 24px;
+  }
+
+  .guestRow {
+    padding: 16px 12px;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .dashboardHeader {
+    flex-wrap: wrap;
+  }
+
+  .dashboardHeader .logoutButton {
+    font-size: 12px;
+    padding-inline: 12px;
+  }
+
+  .statCard {
+    padding: 14px;
+  }
+
+  .statCard span {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refreshButton {
+    transition: none;
+  }
+}

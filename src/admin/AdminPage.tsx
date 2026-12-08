@@ -10,6 +10,7 @@ import {
 import { useAdminAuth } from "./hooks/useAdminAuth";
 
 import styles from "./AdminPage.module.css";
+import GuestOverview from "./components/GuestOverview";
 
 export default function AdminPage() {
   const {
@@ -44,81 +45,47 @@ export default function AdminPage() {
 
   if (status === "authenticated" && user) {
     return (
-      <main className={styles.page}>
-        <section className={styles.loginCard}>
-          <div className={styles.brand}>
-            ARIEL <strong>60th FEST</strong>
-          </div>
+        <main
+            className={`${styles.page} ${styles.dashboardPage}`}
+        >
+            <div className={styles.dashboardContainer}>
+            <header className={styles.dashboardHeader}>
+                <div>
+                <div className={styles.brand}>
+                    ARIEL <strong>60th FEST</strong>
+                </div>
 
-          <div className={styles.icon}>
-            <CircleCheck size={34} />
-          </div>
+                <p className={styles.description}>
+                    Hola,{" "}
+                    {user.displayName?.split(" ")[0] ||
+                    "Administrador"}
+                </p>
+                </div>
 
-          <p className={styles.eyebrow}>
-            ACCESO AUTORIZADO
-          </p>
+                <button
+                className={styles.logoutButton}
+                onClick={logout}
+                disabled={loading}
+                >
+                <LogOut size={18} />
+                Cerrar sesión
+                </button>
+            </header>
 
-          <h1>
-            Hola {user.displayName ?? "Administradora"}!
-          </h1>
-
-          <div className={styles.account}>
-            {user.photoURL && (
-              <img
-                src={user.photoURL}
-                alt=""
-                referrerPolicy="no-referrer"
-              />
+            {error && (
+                <div
+                className={styles.error}
+                role="alert"
+                >
+                <AlertCircle size={18} />
+                {error}
+                </div>
             )}
 
-            <div>
-              <strong>
-                {user.displayName ?? "Administradora"}
-              </strong>
-
-              <span>{user.email}</span>
+            <GuestOverview key={user.uid} />
             </div>
-          </div>
-
-          <div className={styles.security}>
-            <ShieldCheck size={18} />
-            Sesión administrativa activa.
-          </div>
-
-          <p className={styles.description}>
-            El panel de invitados estará disponible
-            en la siguiente etapa.
-          </p>
-
-          {error && (
-            <div
-              className={styles.error}
-              role="alert"
-            >
-              <AlertCircle size={18} />
-              {error}
-            </div>
-          )}
-
-          <button
-            className={styles.logoutButton}
-            onClick={logout}
-            disabled={loading}
-          >
-            {loading ? (
-              <LoaderCircle
-                size={18}
-                className={styles.spinner}
-              />
-            ) : (
-              <LogOut size={18} />
-            )}
-
-            Cerrar sesión
-          </button>
-        </section>
-      </main>
-    );
+        </main>
+        );
   }
 
   return (
