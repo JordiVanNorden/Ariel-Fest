@@ -9,9 +9,12 @@ import type { User } from "firebase/auth";
 
 import { adminAuth } from "./admin.firebase";
 
-const ADMIN_EMAILS = [
-  "lourdes.valentina98@gmail.com","vannordenjordi@gmail.com"
-];
+const ADMIN_EMAILS: ReadonlySet<string> = new Set(
+  (import.meta.env.VITE_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((email: string) => email.trim().toLowerCase())
+    .filter(Boolean)
+);
 
 export async function isAuthorizedAdmin(
   user: User
@@ -20,10 +23,10 @@ export async function isAuthorizedAdmin(
 
   const email = String(
     token.claims.email ?? ""
-  ).toLowerCase();
+  ).trim().toLowerCase();
 
   return (
-    ADMIN_EMAILS.includes(email) &&
+    ADMIN_EMAILS.has(email) &&
     token.claims.email_verified === true &&
     token.signInProvider === "google.com"
   );
