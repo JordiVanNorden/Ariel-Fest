@@ -547,3 +547,45 @@
     transition: none;
   }
 }
+/* Guest management and exports */
+.screenOnly { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.exportPanel { background: var(--admin-surface); border: 1px solid var(--admin-border); border-radius: 16px; padding: clamp(16px, 3vw, 24px); display: grid; gap: 14px; }
+.exportPanel h3 { margin: 0 0 6px; }
+.exportPanel p { color: var(--admin-muted); font-size: 13px; line-height: 1.5; }
+.exportActions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.exportActions button, .filters button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--admin-text); background: transparent; border: 1px solid #ffffff36; border-radius: 10px; cursor: pointer; }
+.exportActions button[data-primary="true"] { background: var(--admin-accent); color: var(--admin-bg); border-color: var(--admin-accent); }
+.exportActions button:disabled { opacity: .45; cursor: not-allowed; }
+.exportActions button:not(:disabled):hover, .filters button:hover { filter: brightness(1.18); }
+.exportActions svg { flex-shrink: 0; }
+.exportPanel .exportFeedback { color: var(--admin-text); }
+.filters { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto; gap: 12px; align-items: end; }
+.filters label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; color: var(--admin-muted); }
+.searchField { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.searchField, .filters select { background: var(--admin-surface); border: 1px solid #ffffff36; border-radius: 10px; min-height: 46px; color: var(--admin-text); }
+.searchField input { border: 0; background: transparent; color: var(--admin-text); width: 100%; min-width: 0; min-height: 44px; font: inherit; font-size: 16px; outline-offset: 2px; }
+.filters select { width: 100%; padding: 8px; font: inherit; font-size: 16px; color-scheme: dark; }
+.exportActions button:focus-visible, .filters button:focus-visible, .filters select:focus-visible, .searchField:focus-within { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
+.printOnly { display: none; }
+@media (max-width: 800px) { .filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .filters label:first-child { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .exportActions { grid-template-columns: 1fr; } .screenOnly { gap: 18px; } .filters button { grid-column: 1 / -1; } }
+@media print {
+  @page { size: A4 portrait; margin: 14mm; }
+  .dashboardPage, .dashboardContainer, .guestOverview { display: block !important; padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: none !important; min-height: 0 !important; background: white !important; color: #222 !important; overflow: visible !important; }
+  .dashboardHeader, .dashboardContainer > .error, .screenOnly { display: none !important; }
+  .printOnly { display: block !important; font-family: Arial, sans-serif; font-size: 11pt; color: #222; }
+  .printHeader { border-bottom: 2px solid #31051d; padding-bottom: 10px; margin-bottom: 16px; break-inside: avoid; }
+  .printHeader h1 { font-size: 23pt; color: #31051d; margin: 0 0 5px; }
+  .printHeader h2 { font-size: 15pt; margin: 0 0 8px; }
+  .printHeader p { font-size: 10pt; margin: 4px 0; }
+  .printTable { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  .printTable thead { display: table-header-group; }
+  .printTable tr { break-inside: avoid; page-break-inside: avoid; }
+  .printTable th, .printTable td { border-bottom: 1px solid #ccc; padding: 7px 8px; text-align: left; overflow-wrap: anywhere; }
+  .printTable th { color: #31051d; border-bottom: 2px solid #31051d; }
+  .printTable th:first-child { width: 13mm; }
+  .printTable th:last-child { width: 22mm; }
+  .printTable td:last-child, .printTable th:last-child { text-align: center; }
+  .printCheckbox { display: inline-block; width: 4mm; height: 4mm; border: 1px solid #333; vertical-align: middle; }
+  :global(body) { background: white !important; overflow: visible !important; }
+}
