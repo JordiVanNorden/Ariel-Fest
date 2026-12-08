@@ -37,6 +37,8 @@ import type {
   RSVPInput,
 } from "./types/rsvp";
 
+import { rsvpSchema } from "./schemas/rsvp.schema";
+
 import styles from "./App.module.css";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -285,7 +287,6 @@ function App() {
           ) return;
 
           setChecking(true);
-        if (!active || version !== submitVersion.current || savingRef.current || !auth.currentUser) return;
         const result = await withReadTimeout(getRSVP());
         if (!active || version !== submitVersion.current || savingRef.current || !result) return;
         setSaved(result);
@@ -646,55 +647,18 @@ function App() {
       return;
     }
 
-    const cleanName = fullName.trim();
-
-    const cleanCompanions =
-      status === "confirmed"
-        ? companions.map((name) => name.trim())
-        : [];
-
-    const names = [
-      cleanName,
-      ...cleanCompanions,
-    ];
-
-    if (
-      names.some(
-        (name) =>
-          name.length < 2 ||
-          name.length > 100
-      )
-    ) {
-      setError(
-        "Completá correctamente todos los nombres."
-      );
-
-      return;
-    }
-
-    const normalizedNames = names.map((name) =>
-      name
-        .normalize("NFC")
-        .replace(/\s+/g, " ")
-        .toLocaleLowerCase("es-AR")
-    );
-
-    if (
-      new Set(normalizedNames).size !==
-      normalizedNames.length
-    ) {
-      setError(
-        "Hay nombres repetidos en esta confirmación."
-      );
-
-      return;
-    }
-
-    const payload: RSVPInput = {
-      fullName: cleanName,
+    const result = rsvpSchema.safeParse({
+      fullName,
       status,
-      companions: cleanCompanions,
-    };
+      companions: status === "confirmed" ? companions : [],
+    });
+
+    if (!result.success) {
+      setError(result.error.issues[0]?.message ?? "Revisá los datos ingresados.");
+      return;
+    }
+
+    const payload: RSVPInput = result.data;
 
     savingRef.current = true;
     submitVersion.current += 1;

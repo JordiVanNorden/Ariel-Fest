@@ -76,16 +76,18 @@ export function useAdminGuests() {
     }
   }, []);
 
-  useEffect(() => {
+    useEffect(() => {
+    const revision = revisionRef;
+
     const timer = window.setTimeout(() => {
-      void refresh();
+        void refresh();
     }, 0);
 
     return () => {
-      window.clearTimeout(timer);
-      revisionRef.current++;
+        window.clearTimeout(timer);
+        revision.current++;
     };
-  }, [refresh]);
+    }, [refresh]);
 
   return {
     data,

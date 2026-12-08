@@ -3,77 +3,45 @@ import {
   getDocFromServer,
   setDoc,
   serverTimestamp,
+  Timestamp,
 } from "firebase/firestore";
 
 import { z } from "zod";
 import { db } from "../config/firebase";
-import { EVENT } from "../config/event";
 import { ensureAuthenticated } from "./auth.service";
+import { rsvpSchema } from "../schemas/rsvp.schema";
+import type { RSVP, RSVPInput } from "../types/rsvp";
 
-import type {
-  RSVP,
-  RSVPInput,
-} from "../types/rsvp";
-
-const nameSchema = z
-  .string()
-  .trim()
-  .min(2, "Ingresá un nombre válido.")
-  .max(100, "El nombre es demasiado largo.");
-
-const rsvpSchema = z.object({
-  fullName: nameSchema,
+// Keep historical names readable even if the new input policy rejects them.
+const storedRSVPSchema = z.strictObject({
+  fullName: z.string().min(2).max(100),
   status: z.enum(["confirmed", "declined"]),
-  companions: z
-    .array(nameSchema)
-    .max(EVENT.maxCompanions),
-});
+  companions: z.array(z.string().min(2).max(100)).max(10),
+  attendeeCount: z.number().int().min(0).max(11),
+  updatedAt: z.instanceof(Timestamp),
+}).refine((data) => data.status === "declined"
+  ? data.attendeeCount === 0 && data.companions.length === 0
+  : data.attendeeCount === 1 + data.companions.length);
 
 export async function getRSVP(): Promise<RSVP | null> {
   const user = await ensureAuthenticated();
+  const snapshot = await getDocFromServer(doc(db, "rsvps", user.uid));
+  if (!snapshot.exists()) return null;
 
-  const reference = doc(db, "rsvps", user.uid);
-
-  const snapshot = await getDocFromServer(reference);
-
-  if (!snapshot.exists()) {
-    return null;
-  }
-
-  return snapshot.data() as RSVP;
+  const result = storedRSVPSchema.safeParse(snapshot.data());
+  if (!result.success) throw new Error("INVALID_RSVP_DOCUMENT");
+  return result.data;
 }
 
-export async function saveRSVP(
-  input: RSVPInput
-): Promise<void> {
-  const parsed = rsvpSchema.parse({
-    ...input,
-    companions:
-      input.status === "confirmed"
-        ? input.companions
-        : [],
-  });
-
+export async function saveRSVP(input: RSVPInput): Promise<void> {
+  const parsed = rsvpSchema.parse(input);
   const user = await ensureAuthenticated();
-  const token = await user.getIdTokenResult(true);
-
-  console.log("[AUTH DEBUG]", {
-    uid: user.uid,
-    provider: token.signInProvider,
-    emailVerified: user.emailVerified,
-    projectId: db.app.options.projectId,
-  });
-  const companions = parsed.companions;
-
-  const attendeeCount =
-    parsed.status === "confirmed"
-      ? 1 + companions.length
-      : 0;
+  const attendeeCount = parsed.status === "confirmed" ? 1 + parsed.companions.length : 0;
 
   await setDoc(doc(db, "rsvps", user.uid), {
     fullName: parsed.fullName,
     status: parsed.status,
-    companions,
+    companions: parsed.companions,
     attendeeCount,
     updatedAt: serverTimestamp(),
   });
