@@ -27,3 +27,17 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Private credentials
+*.pem
+*.key
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Vercel local configuration
+.vercel/

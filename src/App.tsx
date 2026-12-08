@@ -30,12 +30,18 @@ import { EVENT } from "./config/event";
 import {
   getRSVP,
   saveRSVP,
+  RSVPConflictError,
+  RSVPReadAfterSaveError,
 } from "./services/rsvp.service";
 
 import type {
   AttendanceStatus,
   RSVPInput,
+  RSVP,
 } from "./types/rsvp";
+
+import { rsvpSchema } from "./schemas/rsvp.schema";
+import { formatWait, remainingWaitMs, sameRevision } from "./utils/rsvpRateLimit";
 
 import styles from "./App.module.css";
 
@@ -63,12 +69,6 @@ function withReadTimeout<T>(operation: Promise<T>, ms = 12000): Promise<T> {
       (cause: unknown) => { window.clearTimeout(timer); reject(cause); }
     );
   });
-}
-
-function sameResponse(a: RSVPInput, b: RSVPInput): boolean {
-  return a.fullName === b.fullName && a.status === b.status &&
-    a.companions.length === b.companions.length &&
-    a.companions.every((name, index) => name === b.companions[index]);
 }
 
 /* =========================================
@@ -229,9 +229,17 @@ function App() {
     useState<string[]>([]);
 
   const [saved, setSaved] =
-    useState<RSVPInput | null>(null);
+    useState<RSVP | null>(null);
 
   const [editing, setEditing] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
+  const waitMs = remainingWaitMs(saved, clock);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [saved]);
 
   const [error, setError] = useState("");
 
@@ -260,7 +268,7 @@ function App() {
   const submitVersion = useRef(0);
   const transitionFinishRef = useRef<(() => void) | null>(null);
   const draftTouched = useRef(false);
-  const baseline = useRef<RSVPInput | null>(null);
+  const baseline = useRef<RSVP | null>(null);
 
   /* =========================================
      AUTHENTICATION AND RSVP RECOVERY
@@ -285,9 +293,9 @@ function App() {
           ) return;
 
           setChecking(true);
-        if (!active || version !== submitVersion.current || savingRef.current || !auth.currentUser) return;
         const result = await withReadTimeout(getRSVP());
         if (!active || version !== submitVersion.current || savingRef.current || !result) return;
+        setClock(Date.now());
         setSaved(result);
         if (draftTouched.current) {
           setEditing(true);
@@ -646,55 +654,18 @@ function App() {
       return;
     }
 
-    const cleanName = fullName.trim();
-
-    const cleanCompanions =
-      status === "confirmed"
-        ? companions.map((name) => name.trim())
-        : [];
-
-    const names = [
-      cleanName,
-      ...cleanCompanions,
-    ];
-
-    if (
-      names.some(
-        (name) =>
-          name.length < 2 ||
-          name.length > 100
-      )
-    ) {
-      setError(
-        "Completá correctamente todos los nombres."
-      );
-
-      return;
-    }
-
-    const normalizedNames = names.map((name) =>
-      name
-        .normalize("NFC")
-        .replace(/\s+/g, " ")
-        .toLocaleLowerCase("es-AR")
-    );
-
-    if (
-      new Set(normalizedNames).size !==
-      normalizedNames.length
-    ) {
-      setError(
-        "Hay nombres repetidos en esta confirmación."
-      );
-
-      return;
-    }
-
-    const payload: RSVPInput = {
-      fullName: cleanName,
+    const result = rsvpSchema.safeParse({
+      fullName,
       status,
-      companions: cleanCompanions,
-    };
+      companions: status === "confirmed" ? companions : [],
+    });
+
+    if (!result.success) {
+      setError(result.error.issues[0]?.message ?? "Revisá los datos ingresados.");
+      return;
+    }
+
+    const payload: RSVPInput = result.data;
 
     savingRef.current = true;
     submitVersion.current += 1;
@@ -707,7 +678,8 @@ function App() {
       await withReadTimeout(ensureGuestSession());
       // Never interpret a failed read as a missing document.
       const existing = await withReadTimeout(getRSVP());
-      if (existing && (!baseline.current || !sameResponse(existing, baseline.current))) {
+      if (existing && (!baseline.current || !sameRevision(existing, baseline.current))) {
+        setClock(Date.now());
         setSaved(existing);
         setEditing(true);
         setReviewRequired(true);
@@ -718,15 +690,16 @@ function App() {
         setError("La respuesta anterior ya no está disponible. Recargá la página antes de modificarla.");
         return;
       }
-      await saveRSVP(payload);
-      baseline.current = payload;
+      const committed = await saveRSVP(payload, existing);
+      baseline.current = committed;
+      setClock(Date.now());
       draftTouched.current = false;
       setReviewRequired(false);
 
       // Celebrate only after Firestore
       // successfully saves the confirmation.
 
-      setSaved(payload);
+      setSaved(committed);
       setEditing(false);
 
       if (payload.status === "confirmed") {
@@ -741,6 +714,45 @@ function App() {
         });
       });
     } catch (error) {
+      if (error instanceof RSVPConflictError) {
+        if (error.latest) {
+          setClock(Date.now());
+          setSaved(error.latest);
+          setEditing(true);
+          setReviewRequired(true);
+          setConnectionNotice("Tu respuesta cambió en otra pestaña. Revisala antes de guardar. Tus datos siguen en el formulario.");
+        } else {
+          setError("La respuesta anterior ya no está disponible. Recargá la página.");
+        }
+        return;
+      }
+      if (error instanceof RSVPReadAfterSaveError) {
+        setError("Tu respuesta se guardó, pero no pudimos recuperar su estado. Volvé a intentar para consultarla sin duplicarla.");
+        return;
+      }
+      if (error instanceof Error && "code" in error && error.code === "permission-denied") {
+        // A rejection does not change the counter or the original timestamp.
+        try {
+          const latest = await withReadTimeout(getRSVP());
+          if (latest) {
+            setClock(Date.now());
+            setSaved(latest);
+            if (!baseline.current || !sameRevision(latest, baseline.current)) {
+              setReviewRequired(true);
+              setConnectionNotice("Revisá la respuesta más reciente antes de continuar.");
+            }
+            const remaining = remainingWaitMs(latest, Date.now());
+            if (remaining > 0) {
+              setError("Todavía no podés modificar tu respuesta. Esperá a que termine la cuenta regresiva.");
+              return;
+            }
+          }
+        } catch {
+          // Keep the existing draft and show a safe fallback message.
+        }
+        setError("Firebase rechazó la modificación. Revisá los datos o esperá antes de reintentar. Tus datos siguen en el formulario.");
+        return;
+      }
       console.error("[RSVP SAVE]", error);
 
       setError(
@@ -1159,6 +1171,17 @@ function App() {
                 CARGAR RESPUESTA ANTERIOR
               </button>
             )}
+            {saved && (
+              <p className={styles.formDescription}>
+                {waitMs > 0 ? (
+                  <>Por seguridad, podrás volver a modificar tu respuesta en <strong role="timer">{formatWait(waitMs)}</strong>.</>
+                ) : saved.modificationCount < 3 ? (
+                  <>Modificaciones libres disponibles: {3 - saved.modificationCount}.</>
+                ) : (
+                  <>Ya podés modificar tu respuesta.</>
+                )}
+              </p>
+            )}
             {saved && !editing ? (
               <div className={styles.success}>
                 <Check size={45} />
@@ -1198,6 +1221,7 @@ function App() {
                 <button
                   className={styles.outlineButton}
                   onClick={handleEdit}
+                  disabled={waitMs > 0 || loading}
                 >
                   MODIFICAR RESPUESTA
                 </button>
@@ -1340,7 +1364,7 @@ function App() {
                 <button
                   type="submit"
                   className={styles.primaryButton}
-                  disabled={loading || reviewRequired}
+                  disabled={loading || reviewRequired || waitMs > 0}
                 >
                   {loading ? (
                     <>
